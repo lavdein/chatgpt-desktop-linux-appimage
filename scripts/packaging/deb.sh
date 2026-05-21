@@ -56,14 +56,26 @@ cat > "$install_dir/bin/chatgpt-desktop" <<EOF
 set -euo pipefail
 export ELECTRON_IS_DEV=0
 export ELECTRON_FORCE_IS_PACKAGED=true
+export ELECTRON_USE_SYSTEM_TITLE_BAR=1
 export NODE_ENV=production
-export XDG_CURRENT_DESKTOP="\${XDG_CURRENT_DESKTOP:-GNOME}"
-if [[ "\${XDG_SESSION_TYPE:-}" == "wayland" ]]; then
-  ozone_flags=(--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations)
-else
-  ozone_flags=()
+electron_flags=(
+  --high-dpi-support=1
+  --disable-features=CustomTitlebar
+)
+if [[ -n "\${WAYLAND_DISPLAY:-}" ]]; then
+  desktop="\${XDG_CURRENT_DESKTOP:-}"
+  desktop="\${desktop,,}"
+  if [[ -n "\${DISPLAY:-}" && -z "\${NIRI_SOCKET:-}" && "\$desktop" != *niri* ]]; then
+    electron_flags+=(--ozone-platform=x11)
+  else
+    electron_flags+=(--enable-features=UseOzonePlatform,WaylandWindowDecorations)
+    electron_flags+=(--ozone-platform=wayland)
+    electron_flags+=(--enable-wayland-ime)
+    electron_flags+=(--wayland-text-input-version=3)
+    export GDK_BACKEND=wayland
+  fi
 fi
-exec /usr/lib/$package_name/node_modules/electron/dist/electron "\${ozone_flags[@]}" /usr/lib/$package_name/node_modules/electron/dist/resources/app.asar "\$@"
+exec /usr/lib/$package_name/node_modules/electron/dist/electron "\${electron_flags[@]}" /usr/lib/$package_name/node_modules/electron/dist/resources/app.asar "\$@"
 EOF
 chmod +x "$install_dir/bin/chatgpt-desktop"
 

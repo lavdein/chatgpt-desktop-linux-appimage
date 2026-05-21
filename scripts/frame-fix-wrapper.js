@@ -50,40 +50,11 @@ if (resolvedMode !== rawMenuBarMode) {
 }
 console.log(`[Frame Fix] Menu bar mode: ${MENU_BAR_MODE}`);
 
-// Titlebar mode, controlled by CLAUDE_TITLEBAR_STYLE env var:
-//   'hybrid' (default) - native OS frame (frame:true) + wco-shim active.
-//                        Stacked layout: OS titlebar on top draws
-//                        min/max/close, claude.ai's in-app topbar
-//                        renders below it via the shim's UA +
-//                        matchMedia overrides. Topbar buttons clickable.
-//                        Recommended Linux experience.
-//   'native'           - system-decorated window (frame:true), no shim.
-//                        DE draws min/max/close; claude.ai's in-app
-//                        topbar is hidden by its UA gate. Use if the
-//                        in-app topbar conflicts with your DE.
-//   'hidden'           - frameless window with Window Controls Overlay
-//                        configured (matches Windows / macOS upstream).
-//                        BROKEN ON LINUX X11: topbar buttons not
-//                        clickable because Chromium creates an implicit
-//                        WM-level drag region for frameless windows
-//                        that intercepts mouse events. Kept for
-//                        Wayland comparison and future investigation;
-//                        see docs/learnings/linux-topbar-shim.md.
-// Applies to the main window only. Popups (Quick Entry, About) are
-// always frameless regardless of this setting.
-const VALID_TITLEBAR_STYLES = ["hybrid", "native", "hidden"];
-const rawTitlebarStyle = (
-  process.env.CLAUDE_TITLEBAR_STYLE || "native"
-).toLowerCase();
-const TITLEBAR_STYLE = VALID_TITLEBAR_STYLES.includes(rawTitlebarStyle)
-  ? rawTitlebarStyle
-  : "native";
-if (rawTitlebarStyle !== TITLEBAR_STYLE) {
-  console.warn(
-    `[Frame Fix] Unknown CLAUDE_TITLEBAR_STYLE value '${process.env.CLAUDE_TITLEBAR_STYLE}', falling back to 'native'. Valid: ${VALID_TITLEBAR_STYLES.join(", ")}`,
-  );
-}
-console.log(`[Frame Fix] Titlebar style: ${TITLEBAR_STYLE}`);
+// Always use the system-decorated window on Linux. The launcher also sets
+// ELECTRON_USE_SYSTEM_TITLE_BAR=1; this wrapper removes upstream frameless/WCO
+// options from the main window so the DE/WM draws the titlebar/buttons.
+const TITLEBAR_STYLE = "native";
+console.log("[Frame Fix] Titlebar style: native");
 
 // Keep the app alive when the main window is closed (hide to tray),
 // so in-app schedulers / MCP servers / the tray icon survive a

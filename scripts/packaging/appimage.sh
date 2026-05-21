@@ -60,53 +60,22 @@ export ELECTRON_IS_DEV=0
 export ELECTRON_FORCE_IS_PACKAGED=true
 export NODE_ENV=production
 
-# Keep Linux window chrome native by default so DE/WM draws titlebar buttons.
-# For hidden mode (frameless/WCO), don't force system titlebar.
-titlebar_style="${CLAUDE_TITLEBAR_STYLE:-native}"
-titlebar_style="${titlebar_style,,}"
-if [[ "$titlebar_style" != "hidden" ]]; then
-  export ELECTRON_USE_SYSTEM_TITLE_BAR=1
-fi
-
-# Display backend policy (mirrors claude-desktop-debian launcher behavior):
-# - Wayland session defaults to X11 via XWayland for compatibility
-# - CHATGPT_USE_WAYLAND=1 opts into native Wayland
-# - Niri forces native Wayland (no XWayland support)
-is_wayland=false
-[[ -n "${WAYLAND_DISPLAY:-}" ]] && is_wayland=true
-use_x11_on_wayland=true
-[[ "${CHATGPT_USE_WAYLAND:-}" == "1" ]] && use_x11_on_wayland=false
-if [[ "$is_wayland" == true && "$use_x11_on_wayland" == true ]]; then
-  desktop="${XDG_CURRENT_DESKTOP:-}"
-  desktop="${desktop,,}"
-  if [[ -z "${DISPLAY:-}" ]]; then
-    echo "[Launcher] X11 display unavailable — forcing native Wayland"
-    use_x11_on_wayland=false
-  elif [[ -n "${NIRI_SOCKET:-}" || "$desktop" == *niri* ]]; then
-    use_x11_on_wayland=false
-  fi
-fi
+# Always use the system titlebar. Do not expose frameless/WCO modes.
+export ELECTRON_USE_SYSTEM_TITLE_BAR=1
 
 electron_flags=(
   --high-dpi-support=1
   --disable-features=CustomTitlebar
 )
 
-# Hidden mode needs WCO feature enabled on Linux Chromium.
-if [[ "$titlebar_style" == "hidden" ]]; then
-  electron_flags=(
-    --high-dpi-support=1
-    --enable-features=WindowControlsOverlay
-  )
-fi
-
-# Optional fallback for users hitting GPU-process/rendering issues.
-if [[ "${CHATGPT_DISABLE_GPU:-}" == "1" ]]; then
-  electron_flags+=(--disable-gpu --disable-software-rasterizer)
-fi
-
-if [[ "$is_wayland" == true ]]; then
-  if [[ "$use_x11_on_wayland" == true ]]; then
+# Match claude-desktop-debian's window-decoration policy automatically:
+# on Wayland with XWayland available, prefer X11 so the DE/WM draws real
+# server-side titlebars. Fall back to native Wayland only when X11 is absent
+# or unavailable (for example Niri).
+if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+  desktop="${XDG_CURRENT_DESKTOP:-}"
+  desktop="${desktop,,}"
+  if [[ -n "${DISPLAY:-}" && -z "${NIRI_SOCKET:-}" && "$desktop" != *niri* ]]; then
     electron_flags+=(--ozone-platform=x11)
   else
     electron_flags+=(--enable-features=UseOzonePlatform,WaylandWindowDecorations)
@@ -115,6 +84,11 @@ if [[ "$is_wayland" == true ]]; then
     electron_flags+=(--wayland-text-input-version=3)
     export GDK_BACKEND=wayland
   fi
+fi
+
+# Optional fallback for users hitting GPU-process/rendering issues.
+if [[ "${CHATGPT_DISABLE_GPU:-}" == "1" ]]; then
+  electron_flags+=(--disable-gpu --disable-software-rasterizer)
 fi
 
 if [[ -n "${CHATGPT_FORCE_DEVICE_SCALE_FACTOR:-}" ]]; then
