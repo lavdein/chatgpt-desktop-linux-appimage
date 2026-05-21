@@ -88,6 +88,7 @@ require_command npm
 
 architecture='amd64'
 work_dir="$script_dir/build"
+dist_dir="$script_dir/dist"
 download_dir="$work_dir/downloads"
 node_dir="$work_dir/node"
 staging_dir="$work_dir/staging"
@@ -179,7 +180,8 @@ scripts/build-appimage.sh \
   "$staging_dir" \
   "$PACKAGE_NAME" \
   "$DESCRIPTION"
-output="$script_dir/ChatGPT-${version}-x86_64.AppImage"
+mkdir -p "$dist_dir"
+output="$dist_dir/ChatGPT-${version}-x86_64.AppImage"
 mv "$work_dir/ChatGPT-${version}-x86_64.AppImage" "$output"
 echo "Created: $output"
 

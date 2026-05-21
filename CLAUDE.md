@@ -16,11 +16,13 @@ The build pipeline:
 6. Applies Linux compatibility patches with `scripts/patch-asar.js`.
 7. Injects runtime Electron hooks from `scripts/runtime/frame-fix-wrapper.js`.
 8. Packages the patched app with Linux Electron into an AppImage via `scripts/build-appimage.sh`.
-9. Deletes `build/` after success unless `--keep-build` is set.
+9. Moves the finished AppImage into `dist/`.
+10. Deletes `build/` after success unless `--keep-build` is set.
 
 ## Important Paths
 
 - `build.sh` — top-level AppImage build pipeline.
+- `dist/` — finished AppImage artifacts.
 - `scripts/download/msixbundle.js` — Microsoft Store/rg-adguard MSIXBundle resolver/downloader.
 - `scripts/build-appimage.sh` — AppDir/AppImage packaging and launcher generation.
 - `scripts/patch-asar.js` — patcher for extracted `app.asar` JavaScript.

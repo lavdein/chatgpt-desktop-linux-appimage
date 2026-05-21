@@ -6,10 +6,10 @@
 
 ## Что получится
 
-После успешной сборки в корне проекта появится файл вида:
+После успешной сборки готовый файл появится в папке `dist/`:
 
 ```text
-ChatGPT-1.2026.133.0-x86_64.AppImage
+dist/ChatGPT-1.2026.133.0-x86_64.AppImage
 ```
 
 Его можно запускать как обычное AppImage-приложение.
@@ -43,14 +43,14 @@ sudo apt install p7zip-full nodejs npm wget curl
 3. извлечёт из него `ChatGPT_x64.msix`;
 4. извлечёт и пропатчит `app.asar`;
 5. установит build-time npm-зависимости в `build/node/`;
-6. соберёт `ChatGPT-<version>-x86_64.AppImage`;
+6. соберёт `dist/ChatGPT-<version>-x86_64.AppImage`;
 7. удалит временную папку `build/`, если не указан `--keep-build`.
 
 ## Запуск
 
 ```bash
-chmod +x ./ChatGPT-*.AppImage
-./ChatGPT-*.AppImage
+chmod +x ./dist/ChatGPT-*.AppImage
+./dist/ChatGPT-*.AppImage
 ```
 
 При первом запуске AppImage также создаёт desktop entry и регистрирует protocol handler `chatgpt://`, если в системе доступны `xdg-mime` / `update-desktop-database`.
@@ -188,27 +188,27 @@ AppImage запускает Electron так, чтобы использовалс
 Дополнительные переменные:
 
 ```bash
-CHATGPT_DISABLE_GPU=1 ./ChatGPT-*.AppImage
+CHATGPT_DISABLE_GPU=1 ./dist/ChatGPT-*.AppImage
 ```
 
 Отключает GPU/аппаратное ускорение, если окно не рисуется или есть проблемы с драйвером.
 
 ```bash
-CHATGPT_FORCE_DEVICE_SCALE_FACTOR=1.25 ./ChatGPT-*.AppImage
+CHATGPT_FORCE_DEVICE_SCALE_FACTOR=1.25 ./dist/ChatGPT-*.AppImage
 ```
 
 Принудительно задаёт scale factor.
 
 ```bash
-CHATGPT_MENU_BAR=visible ./ChatGPT-*.AppImage
-CHATGPT_MENU_BAR=hidden ./ChatGPT-*.AppImage
-CHATGPT_MENU_BAR=auto ./ChatGPT-*.AppImage
+CHATGPT_MENU_BAR=visible ./dist/ChatGPT-*.AppImage
+CHATGPT_MENU_BAR=hidden ./dist/ChatGPT-*.AppImage
+CHATGPT_MENU_BAR=auto ./dist/ChatGPT-*.AppImage
 ```
 
 Управляет меню Electron.
 
 ```bash
-CHATGPT_QUIT_ON_CLOSE=1 ./ChatGPT-*.AppImage
+CHATGPT_QUIT_ON_CLOSE=1 ./dist/ChatGPT-*.AppImage
 ```
 
 Закрытие главного окна завершает приложение вместо скрытия в tray.
@@ -218,6 +218,7 @@ CHATGPT_QUIT_ON_CLOSE=1 ./ChatGPT-*.AppImage
 ```text
 build.sh                         # основной автоматический build pipeline
 build/                           # временная рабочая папка, удаляется после успешной сборки
+dist/                            # готовые AppImage-артефакты
 scripts/download/msixbundle.js    # скачивание свежего MSIXBundle
 scripts/build-appimage.sh         # упаковка AppDir в AppImage
 scripts/patch-asar.js             # патчи извлечённого app.asar
