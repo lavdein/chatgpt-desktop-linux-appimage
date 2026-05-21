@@ -1,57 +1,98 @@
 # ChatGPT Desktop for Linux
 
-Экспериментальный репак официального Windows `OpenAI.ChatGPT-Desktop` MSIX под Linux по подходу `claude-desktop-debian`.
+Экспериментальный репак официального Windows `OpenAI.ChatGPT-Desktop` MSIX в Linux AppImage.
 
-Проект не делает web-wrapper. Он берёт официальный `.Msixbundle`, извлекает `ChatGPT_x64.msix`, патчит `app/resources/app.asar` минимальными runtime-инъекциями и запускает его на Linux Electron той же major-версии.
+Проект не является web-wrapper. Сборка берёт официальный `.Msixbundle`, извлекает `ChatGPT_x64.msix`, патчит `app/resources/app.asar` минимальными Linux runtime-инъекциями и упаковывает результат вместе с Linux Electron runtime в AppImage.
 
-## Текущий статус
+## Статус
 
-- Источник: `../OpenAI.ChatGPT-Desktop_2026.514.421.0_neutral_~_2p2nqsd0c76g0.Msixbundle`
-- Electron из приложения: `39.2.7`
-- Основной entrypoint: `.vite/build/main.js`
-- Патч: Linux fallback использует macOS-like platform adapter, чтобы обойти Windows native addon (`windowsaddon.node`).
-- Сборка: AppImage по умолчанию, `.deb` опционально
+- Единственный поддерживаемый формат: **AppImage**.
+- Источник по умолчанию: `OpenAI.ChatGPT-Desktop_2026.514.421.0_neutral_~_2p2nqsd0c76g0.Msixbundle`.
+- Desktop entry / protocol handler создаются внутри AppImage при запуске.
+- Titlebar: системный, через `ELECTRON_USE_SYSTEM_TITLE_BAR=1` и XWayland fallback на GNOME Wayland, когда доступен `DISPLAY`.
 
-Это первая рабочая попытка. Некоторые native desktop-фичи ожидаемо заглушены или работают ограниченно: Windows jump list, startup task, Windows update API, Windows app pairing native addon.
+Некоторые Windows-native функции ожидаемо заглушены или работают ограниченно: Windows jump list, startup task, Windows update API, Windows app pairing native addon.
+
+## Структура
+
+```text
+build.sh                         # основной AppImage build pipeline
+scripts/build-appimage.sh         # упаковка AppDir -> AppImage
+scripts/patch-asar.js             # патчи извлечённого app.asar
+scripts/runtime/frame-fix-wrapper.js
+                                 # runtime wrapper, внедряемый в app.asar
+docs/notes/                       # технические заметки и расследования
+.brain/claude-desktop-debian/     # reference-код/идеи из upstream проекта
+```
+
+## Требования
+
+```bash
+sudo dnf install p7zip p7zip-plugins nodejs npm wget
+```
+
+Для Debian/Ubuntu аналоги:
+
+```bash
+sudo apt install p7zip-full nodejs npm wget
+```
+
+Node dependencies подтягиваются автоматически через `npm install`, если отсутствуют `node_modules/electron` или `node_modules/@electron/asar`.
 
 ## Сборка
 
 ```bash
-./build.sh --appimage --keep-build
+./build.sh
 ```
 
-Или с явным путём:
+Сохранить `build/` для инспекции:
 
 ```bash
-./build.sh --msix ../OpenAI.ChatGPT-Desktop_2026.514.421.0_neutral_~_2p2nqsd0c76g0.Msixbundle --appimage
+./build.sh --keep-build
 ```
 
-Для `.deb`:
+Указать MSIX вручную:
 
 ```bash
-./build.sh --deb
+./build.sh --msix /path/to/OpenAI.ChatGPT-Desktop_*.Msixbundle
 ```
 
-Готовый пакет появится рядом с `build.sh`.
+Готовый файл появится рядом с `build.sh`:
 
-## Запуск AppImage
+```text
+ChatGPT-<version>-x86_64.AppImage
+```
+
+## Запуск
 
 ```bash
-chmod +x ./ChatGPT-1.2026.133.0-x86_64.AppImage
-./ChatGPT-1.2026.133.0-x86_64.AppImage
+chmod +x ./ChatGPT-*.AppImage
+./ChatGPT-*.AppImage
 ```
 
-## Установка `.deb`, если собирался deb
+## Runtime-поведение AppImage
 
-```bash
-sudo apt install ./chatgpt-desktop_1.2026.133.0_amd64.deb
-```
+Launcher внутри AppImage:
+
+- выставляет production Electron env;
+- форсирует системный titlebar;
+- отключает Chromium `CustomTitlebar`;
+- на Wayland с доступным XWayland предпочитает `--ozone-platform=x11`, чтобы DE/WM рисовал настоящий системный titlebar;
+- fallback на native Wayland используется только когда X11 недоступен, например Niri/no `DISPLAY`;
+- поддерживает `CHATGPT_DISABLE_GPU=1` и `CHATGPT_FORCE_DEVICE_SCALE_FACTOR`.
 
 ## Что патчится
 
-Скрипт `scripts/patch-asar.js` делает точечные изменения в bundled main-файле:
+`scripts/patch-asar.js` делает точечные изменения в bundled JavaScript:
 
-- `linux` больше не падает на `Unsupported platform`;
-- Linux идёт через macOS-like adapter, который не требует `windowsaddon.node`;
-- macOS-only `activate`, `setVibrancy`, `ioreg` и update URL защищены Linux-условиями;
-- `package.json` внутри `app.asar` получает `desktopName`.
+- Linux больше не падает на `Unsupported platform`;
+- Windows native addon заменяется Linux stub-реализацией;
+- macOS-only `activate`, `setVibrancy`, system UUID и update URL защищены Linux-условиями;
+- tray icon получает PNG fallback;
+- shortcut companion window на Linux использует `Ctrl+Alt+Space`;
+- `package.json` внутри `app.asar` получает Linux entrypoint через `frame-fix-entry.js`.
+
+## Заметки
+
+- Исследование GNOME/XWayland titlebar theming: `docs/notes/gnome-xwayland-titlebar-theming.md`.
+- `.brain/claude-desktop-debian/` хранится как reference, не как активный build pipeline.

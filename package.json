@@ -1,0 +1,14 @@
+{
+  "name": "chatgpt-desktop-linux-appimage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Repackage the official ChatGPT Desktop MSIX as a Linux AppImage.",
+  "scripts": {
+    "build": "./build.sh",
+    "build:keep": "./build.sh --keep-build"
+  },
+  "dependencies": {
+    "@electron/asar": "3.4.1",
+    "electron": "41.5.0"
+  }
+}

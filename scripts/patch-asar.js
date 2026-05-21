@@ -21,7 +21,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const WRAPPER_SOURCE_FILE = "frame-fix-wrapper.js";
+const WRAPPER_SOURCE_FILE = path.join("runtime", "frame-fix-wrapper.js");
 const WRAPPER_FILE = "frame-fix-wrapper.cjs";
 const ENTRY_FILE = "frame-fix-entry.js";
 

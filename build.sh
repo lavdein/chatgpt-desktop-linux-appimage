@@ -2,7 +2,6 @@
 set -euo pipefail
 
 PACKAGE_NAME='chatgpt-desktop'
-MAINTAINER='ChatGPT Desktop Linux Maintainers'
 DESCRIPTION='ChatGPT Desktop for Linux'
 DEFAULT_MSIX='OpenAI.ChatGPT-Desktop_2026.514.421.0_neutral_~_2p2nqsd0c76g0.Msixbundle'
 
@@ -10,19 +9,16 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$script_dir"
 
 msixbundle_path="$DEFAULT_MSIX"
-build_format='appimage'
 keep_build='false'
 
 usage() {
   cat <<'USAGE'
-Usage: ./build.sh [--msix PATH] [--appimage|--deb] [--keep-build]
+Usage: ./build.sh [--msix PATH] [--keep-build]
 
-Repackage the official ChatGPT Desktop MSIX bundle as a Linux Electron app.
+Repackage the official ChatGPT Desktop MSIX bundle as a Linux AppImage.
 
 Options:
   --msix PATH   Path to OpenAI.ChatGPT-Desktop *.Msixbundle
-  --appimage    Build AppImage (default)
-  --deb         Build .deb package
   --keep-build  Keep build/ directory for inspection
   -h, --help    Show this help
 USAGE
@@ -35,10 +31,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --appimage)
-      build_format='appimage'
-      ;;
-    --deb)
-      build_format='deb'
+      # Kept as a no-op for compatibility. AppImage is the only output.
       ;;
     --keep-build)
       keep_build='true'
@@ -66,10 +59,6 @@ require_command() {
 require_command 7z
 require_command node
 require_command npm
-if [[ "$build_format" == 'deb' ]]; then
-  require_command dpkg-deb
-fi
-
 if [[ ! -f "$msixbundle_path" ]]; then
   echo "MSIX bundle not found: $msixbundle_path" >&2
   exit 1
@@ -103,7 +92,6 @@ version=$(sed -n 's/.*<Identity[^>]* Version="\([^"]*\)".*/\1/p' "$manifest" | h
 if [[ -z "$version" ]]; then
   version='1.0.0'
 fi
-# dpkg allows four dotted components, but keep it explicit and stable.
 echo "Detected package version: $version"
 
 if [[ ! -f "$extract_dir/msix/app/resources/app.asar" ]]; then
@@ -132,28 +120,18 @@ if [[ -d "$extract_dir/msix/assets" ]]; then
   cp "$extract_dir/msix/assets/AppList.targetsize-32.png" "$staging_dir/assets/TrayTemplate.png" 2>/dev/null || true
 fi
 
-case "$build_format" in
-  appimage)
-    echo '==> Building AppImage'
-    chmod +x scripts/packaging/appimage.sh
-    scripts/packaging/appimage.sh "$version" "$architecture" "$work_dir" "$staging_dir" "$PACKAGE_NAME" "$DESCRIPTION"
-    output="$script_dir/ChatGPT-${version}-x86_64.AppImage"
-    mv "$work_dir/ChatGPT-${version}-x86_64.AppImage" "$output"
-    echo "Created: $output"
-    ;;
-  deb)
-    echo '==> Building deb package'
-    chmod +x scripts/packaging/deb.sh
-    scripts/packaging/deb.sh "$version" "$architecture" "$work_dir" "$staging_dir" "$PACKAGE_NAME" "$MAINTAINER" "$DESCRIPTION"
-    output="$script_dir/${PACKAGE_NAME}_${version}_${architecture}.deb"
-    mv "$work_dir/${PACKAGE_NAME}_${version}_${architecture}.deb" "$output"
-    echo "Created: $output"
-    ;;
-  *)
-    echo "Unsupported build format: $build_format" >&2
-    exit 1
-    ;;
-esac
+echo '==> Building AppImage'
+chmod +x scripts/build-appimage.sh
+scripts/build-appimage.sh \
+  "$version" \
+  "$architecture" \
+  "$work_dir" \
+  "$staging_dir" \
+  "$PACKAGE_NAME" \
+  "$DESCRIPTION"
+output="$script_dir/ChatGPT-${version}-x86_64.AppImage"
+mv "$work_dir/ChatGPT-${version}-x86_64.AppImage" "$output"
+echo "Created: $output"
 
 if [[ "$keep_build" != 'true' ]]; then
   rm -rf "$work_dir"

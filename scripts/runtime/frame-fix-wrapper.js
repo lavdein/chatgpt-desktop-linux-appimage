@@ -6,10 +6,9 @@ const originalRequire = Module.prototype.require;
 console.log("[Frame Fix] Wrapper loaded");
 
 // Fix process.resourcesPath to match the actual location of app.asar.
-// In Nix builds, electron is a separate store path so process.resourcesPath
-// points to the Electron package's resources dir, not where our tray icons
-// and app.asar.unpacked live. Deriving from __dirname (the asar root) gives
-// the correct path; for deb/AppImage builds the values already match.
+// AppImage builds already point at the right resources dir, but deriving from
+// __dirname (the asar root) keeps the wrapper robust when Electron resolves
+// resources relative to its own binary instead of the packaged app.
 const derivedResourcesPath = path.dirname(__dirname);
 if (derivedResourcesPath !== process.resourcesPath) {
   console.log("[Frame Fix] Correcting process.resourcesPath");
@@ -18,7 +17,7 @@ if (derivedResourcesPath !== process.resourcesPath) {
   process.resourcesPath = derivedResourcesPath;
 }
 
-// Menu bar visibility mode, controlled by CLAUDE_MENU_BAR env var:
+// Menu bar visibility mode, controlled by CHATGPT_MENU_BAR env var:
 //   'auto'    - hidden by default, Alt toggles visibility (current default)
 //   'visible' - always visible, Alt does not toggle (stable layout)
 //   'hidden'  - always hidden, Alt does not toggle
@@ -34,18 +33,18 @@ const MENU_BAR_ALIASES = {
   no: "hidden",
   off: "hidden",
 };
-const rawMenuBarMode = (process.env.CLAUDE_MENU_BAR || "auto").toLowerCase();
+const rawMenuBarMode = (process.env.CHATGPT_MENU_BAR || "auto").toLowerCase();
 const resolvedMode = MENU_BAR_ALIASES[rawMenuBarMode] || rawMenuBarMode;
 const MENU_BAR_MODE = VALID_MENU_BAR_MODES.includes(resolvedMode)
   ? resolvedMode
   : "auto";
 if (resolvedMode !== rawMenuBarMode) {
   console.log(
-    `[Frame Fix] CLAUDE_MENU_BAR '${process.env.CLAUDE_MENU_BAR}' resolved to '${resolvedMode}'`,
+    `[Frame Fix] CHATGPT_MENU_BAR '${process.env.CHATGPT_MENU_BAR}' resolved to '${resolvedMode}'`,
   );
 } else if (resolvedMode !== MENU_BAR_MODE) {
   console.warn(
-    `[Frame Fix] Unknown CLAUDE_MENU_BAR value '${process.env.CLAUDE_MENU_BAR}', falling back to 'auto'. Valid: ${VALID_MENU_BAR_MODES.join(", ")}, or 0/1/true/false/yes/no/on/off`,
+    `[Frame Fix] Unknown CHATGPT_MENU_BAR value '${process.env.CHATGPT_MENU_BAR}', falling back to 'auto'. Valid: ${VALID_MENU_BAR_MODES.join(", ")}, or 0/1/true/false/yes/no/on/off`,
   );
 }
 console.log(`[Frame Fix] Menu bar mode: ${MENU_BAR_MODE}`);
@@ -53,7 +52,6 @@ console.log(`[Frame Fix] Menu bar mode: ${MENU_BAR_MODE}`);
 // Always use the system-decorated window on Linux. The launcher also sets
 // ELECTRON_USE_SYSTEM_TITLE_BAR=1; this wrapper removes upstream frameless/WCO
 // options from the main window so the DE/WM draws the titlebar/buttons.
-const TITLEBAR_STYLE = "native";
 console.log("[Frame Fix] Titlebar style: native");
 
 // Keep the app alive when the main window is closed (hide to tray),
@@ -62,10 +60,10 @@ console.log("[Frame Fix] Titlebar style: native");
 // webContents listener above, tray menu Quit, File > Quit, cmd+Q,
 // SIGTERM) still go through app.quit() → before-quit, which arms
 // the flag so the close handler lets the windows actually close.
-// Set CLAUDE_QUIT_ON_CLOSE=1 to restore the Electron-default
+// Set CHATGPT_QUIT_ON_CLOSE=1 to restore the Electron-default
 // "closing the last window quits the app" behaviour.
 const CLOSE_TO_TRAY =
-  process.platform === "linux" && process.env.CLAUDE_QUIT_ON_CLOSE !== "1";
+  process.platform === "linux" && process.env.CHATGPT_QUIT_ON_CLOSE !== "1";
 console.log(`[Frame Fix] Close-to-tray: ${CLOSE_TO_TRAY ? "on" : "off"}`);
 
 // Detect if a window intends to be frameless (popup/Quick Entry/About).
@@ -189,10 +187,10 @@ Module.prototype.require = function (id) {
               delete options.titleBarStyle;
               delete options.titleBarOverlay;
               console.log("[Frame Fix] Popup detected, keeping frameless");
-            } else if (TITLEBAR_STYLE === "native") {
-              // Main window, native mode: force system frame.
+            } else {
+              // Main window: always force the real system frame/titlebar.
               options.frame = true;
-              // Menu bar behavior depends on CLAUDE_MENU_BAR mode:
+              // Menu bar behavior depends on CHATGPT_MENU_BAR mode:
               // 'auto' (default): hidden, Alt toggles
               // 'visible'/'hidden': no Alt toggle
               options.autoHideMenuBar = MENU_BAR_MODE === "auto";
@@ -200,61 +198,6 @@ Module.prototype.require = function (id) {
               delete options.titleBarOverlay;
               console.log(
                 `[Frame Fix] Modified frame from ${originalFrame} to true`,
-              );
-            } else if (TITLEBAR_STYLE === "hybrid") {
-              // Main window, hybrid mode: native OS frame +
-              // claude.ai's in-app topbar via wco-shim.
-              //
-              // Why this shape: Linux X11 + frameless windows
-              // hits a Chromium-level implicit drag region at
-              // the top of the window that intercepts mouse
-              // events at the WM level. We've ruled out
-              // titleBarOverlay and titleBarStyle as the source
-              // (disabling either still produced unclickable
-              // topbar buttons). The drag region appears to be
-              // a Linux-X11 default for frame:false windows. With
-              // frame:true the OS handles dragging via the native
-              // titlebar and Chromium pushes no drag-region map,
-              // so the in-app topbar's buttons are clickable.
-              //
-              // Visual trade-off vs Windows: stacked layout — OS
-              // titlebar on top, in-app topbar below it. The
-              // buttons we care about (hamburger / sidebar /
-              // search / nav / Cowork ghost) all live in the
-              // in-app topbar via the shim's UA + matchMedia
-              // overrides. The shim's className intercept stays
-              // as belt-and-suspenders against the .draggable
-              // CSS rule still applying within the framed
-              // window's content area.
-              options.frame = true;
-              options.autoHideMenuBar = MENU_BAR_MODE === "auto";
-              delete options.titleBarStyle;
-              delete options.titleBarOverlay;
-              console.log(
-                "[Frame Fix] Hybrid mode: native frame + in-app topbar shim",
-              );
-            } else {
-              // Main window, hidden mode: frameless + Window Controls
-              // Overlay configured (matches Windows / macOS upstream).
-              // BROKEN ON LINUX X11 — topbar buttons not clickable
-              // because Chromium creates an implicit drag region for
-              // frame:false windows that intercepts mouse events at
-              // the WM level. Investigation chain in
-              // docs/learnings/linux-topbar-shim.md ruled out
-              // titleBarOverlay height and titleBarStyle:'hidden' as
-              // the source. The default is now 'hybrid'; this branch
-              // is kept for Wayland comparison and future probes.
-              options.frame = false;
-              options.titleBarStyle = "hidden";
-              options.titleBarOverlay = {
-                color: "#1a1a1a",
-                symbolColor: "#ffffff",
-                height: 40,
-              };
-              console.log(
-                "[Frame Fix] Hidden mode (frame=false, " +
-                  "titleBarStyle=hidden, titleBarOverlay=object) — " +
-                  "topbar clicks broken on X11",
               );
             }
           }
@@ -314,68 +257,7 @@ Module.prototype.require = function (id) {
               this.webContents.insertCSS(LINUX_CSS).catch(() => {});
             });
 
-            // WCO diagnostic: probe Chromium's native Window Controls
-            // Overlay state on the main window webContents. Upstream
-            // electron/electron#41769 (June 2024) implements WCO on
-            // Linux X11; runtime probes (2026-04-29) show the API
-            // surface returns visible:true here while display-mode
-            // and env() vars don't match — partial implementation.
-            // env() extraction goes through a custom-property
-            // indirection because getPropertyValue('env(...)') is
-            // invalid; env() is only meaningful inside CSS values.
-            // Logs to stdout so the result lands in launcher.log.
-            // Only meaningful for non-popup main windows in hidden
-            // mode (the only path that requests WCO).
-            if (!popup && TITLEBAR_STYLE !== "native") {
-              this.webContents.on("did-finish-load", () => {
-                this.webContents
-                  .executeJavaScript(
-                    `
-                  (() => {
-                    const wco = navigator.windowControlsOverlay;
-                    let rect = null;
-                    try {
-                      const r = wco && wco.getTitlebarAreaRect && wco.getTitlebarAreaRect();
-                      if (r) rect = { x: r.x, y: r.y, width: r.width, height: r.height };
-                    } catch (e) { /* ignore */ }
-                    const s = document.createElement('style');
-                    s.textContent = ':root{--probe-tbx:env(titlebar-area-x);--probe-tby:env(titlebar-area-y);--probe-tbw:env(titlebar-area-width);--probe-tbh:env(titlebar-area-height);}';
-                    document.head.appendChild(s);
-                    const cs = getComputedStyle(document.documentElement);
-                    const result = {
-                      visible: !!(wco && wco.visible),
-                      rect,
-                      media_wco: matchMedia('(display-mode: window-controls-overlay)').matches,
-                      media_standalone: matchMedia('(display-mode: standalone)').matches,
-                      media_browser: matchMedia('(display-mode: browser)').matches,
-                      env_x: cs.getPropertyValue('--probe-tbx').trim(),
-                      env_y: cs.getPropertyValue('--probe-tby').trim(),
-                      env_w: cs.getPropertyValue('--probe-tbw').trim(),
-                      env_h: cs.getPropertyValue('--probe-tbh').trim(),
-                      userAgent: navigator.userAgent,
-                      location: location.href,
-                    };
-                    s.remove();
-                    return JSON.stringify(result);
-                  })()
-                `,
-                  )
-                  .then((json) => {
-                    console.log(
-                      "[WCO Diagnostic] main window webContents:",
-                      json,
-                    );
-                  })
-                  .catch((err) => {
-                    console.warn(
-                      "[WCO Diagnostic] main window probe failed:",
-                      err.message,
-                    );
-                  });
-              });
-            }
-
-            // Quit on Ctrl+Q, but only when Claude has keyboard focus.
+            // Quit on Ctrl+Q, but only when ChatGPT has keyboard focus.
             // Replaces a prior globalShortcut registration that grabbed
             // the key system-wide and, on non-QWERTY layouts (e.g.
             // AZERTY), swallowed other shortcuts like Ctrl+A because
@@ -619,38 +501,17 @@ Module.prototype.require = function (id) {
         });
       }
 
-      // WCO diagnostic console mirror + global Ctrl+Q.
+      // Global Ctrl+Q.
       //
-      // The console mirror forwards [WCO Diagnostic] / [WCO Shim] /
-      // [Drag Shim] messages from any webContents (including the
-      // BrowserView that hosts claude.ai) back to stdout so probes
-      // run from preload land in launcher.log alongside the main
-      // window probe. Filtered prefixes avoid mirroring claude.ai's
-      // noisy console.
-      //
-      // The Ctrl+Q handler is replicated here from the per-window
-      // setup above because before-input-event only fires on the
-      // webContents that has keyboard focus. The BrowserView has
-      // its own webContents that takes focus over the main window,
-      // so a handler on the main window alone never sees keypresses
-      // when the BrowserView is focused (the typical case). Adding
-      // it to every webContents covers main + BrowserView + popups.
-      // Linux-only because the per-window handler above is
-      // Linux-only (and macOS has Cmd+Q natively).
+      // The Ctrl+Q handler is replicated here from the per-window setup above
+      // because before-input-event only fires on the webContents that has
+      // keyboard focus. The BrowserView has its own webContents that takes
+      // focus over the main window, so a handler on the main window alone never
+      // sees keypresses when the BrowserView is focused (the typical case).
+      // Adding it to every webContents covers main + BrowserView + popups.
+      // Linux-only because the per-window handler above is Linux-only.
       if (process.platform === "linux") {
         result.app.on("web-contents-created", (_evt, wc) => {
-          if (TITLEBAR_STYLE !== "native") {
-            wc.on("console-message", (event) => {
-              const msg = (event && event.message) || "";
-              if (
-                msg.startsWith("[WCO Diagnostic]") ||
-                msg.startsWith("[WCO Shim]") ||
-                msg.startsWith("[Drag Shim]")
-              ) {
-                console.log("[BrowserView]", msg);
-              }
-            });
-          }
           wc.on("before-input-event", (event, input) => {
             if (input.type !== "keyDown") return;
             if (!input.control) return;
@@ -667,8 +528,8 @@ Module.prototype.require = function (id) {
       // which both prevents the app's "Run on startup" toggle from
       // persisting and makes isStartupOnLoginEnabled() return undefined
       // (the app's IPC handler then fails boolean validation). Writing
-      // $XDG_CONFIG_HOME/autostart/claude-desktop.desktop is honoured by
-      // every mainstream DE (GNOME/KDE/XFCE/Cinnamon/MATE/LXQt). Fixes: #128
+      // $XDG_CONFIG_HOME/autostart/chatgpt-desktop.desktop is honoured by
+      // every mainstream DE (GNOME/KDE/XFCE/Cinnamon/MATE/LXQt).
       if (process.platform === "linux") {
         const fs = require("fs");
         const os = require("os");
@@ -682,7 +543,10 @@ Module.prototype.require = function (id) {
             ? process.env.XDG_CONFIG_HOME
             : path.join(os.homedir(), ".config");
         const autostartDir = path.join(xdgConfigHome, "autostart");
-        const autostartPath = path.join(autostartDir, "claude-desktop.desktop");
+        const autostartPath = path.join(
+          autostartDir,
+          "chatgpt-desktop.desktop",
+        );
 
         // Desktop Entry Exec= escaping (freedesktop.org Desktop Entry Spec):
         // quote args containing whitespace or reserved chars; double-backslash
@@ -697,12 +561,10 @@ Module.prototype.require = function (id) {
         // so an AppImage run picks up process.env.APPIMAGE — the absolute
         // path to the current .AppImage, set by the AppImage runtime.
         // Without this, AppImage users who haven't integrated via
-        // AppImageLauncher get a file that launches a `claude-desktop`
+        // AppImageLauncher get a file that launches a `chatgpt-desktop`
         // binary not on $PATH, silently failing at next login. Icon=
         // accepts an absolute file path; DEs fall back gracefully when
-        // they can't extract the embedded icon. For deb/RPM/Nix,
-        // 'claude-desktop' resolves via the launcher shim and the
-        // hicolor icon name matches scripts/packaging/{deb,rpm}.sh.
+        // they can't extract the embedded icon.
         const resolveAutostartTarget = () => {
           if (process.env.APPIMAGE) {
             return {
@@ -710,20 +572,20 @@ Module.prototype.require = function (id) {
               icon: escapeExecArg(process.env.APPIMAGE),
             };
           }
-          return { exec: "claude-desktop", icon: "claude-desktop" };
+          return { exec: "chatgpt-desktop", icon: "chatgpt-desktop" };
         };
 
-        // StartupWMClass matches the value set by scripts/packaging/{deb,rpm}.sh
-        // so DEs group an autostarted window with user-launched instances
-        // under the same taskbar / dock entry.
+        // StartupWMClass matches the AppImage desktop entry so DEs group an
+        // autostarted window with user-launched instances under the same
+        // taskbar / dock entry.
         const buildAutostartContent = () => {
           const { exec, icon } = resolveAutostartTarget();
           return `[Desktop Entry]
 Type=Application
-Name=Claude
+Name=ChatGPT
 Exec=${exec}
 Icon=${icon}
-StartupWMClass=Claude
+StartupWMClass=ChatGPT
 Terminal=false
 X-GNOME-Autostart-enabled=true
 `;
@@ -776,84 +638,6 @@ X-GNOME-Autostart-enabled=true
         console.log("[Autostart] XDG Autostart shim installed");
       }
 
-      // Detect in-place package upgrade (dpkg/rpm rename-replace of
-      // app.asar) and offer a restart, since post-swap window loads
-      // mix v(N+1) HTML/assets with the v(N) IPC/preload still in
-      // memory. AppImage and Nix are immune (immutable running file);
-      // the watcher just no-ops there. Fixes: see PR #564.
-      const armUpgradeWatcher = () => {
-        if (process.platform !== "linux") return;
-        const fs = require("fs");
-        const asarPath = path.join(process.resourcesPath, "app.asar");
-        let baseline;
-        try {
-          baseline = fs.statSync(asarPath);
-        } catch {
-          return;
-        }
-
-        let notified = false;
-        let debounceTimer = null;
-        const promptRestart = () => {
-          if (notified) return;
-          let cur;
-          try {
-            cur = fs.statSync(asarPath);
-          } catch {
-            return;
-          }
-          // ino catches rename-replace; mtime catches in-place
-          // rewrite. Either is sufficient on its own for dpkg/rpm,
-          // but checking both keeps us honest against odd packagers.
-          if (cur.ino === baseline.ino && cur.mtimeMs === baseline.mtimeMs)
-            return;
-          notified = true;
-          console.log("[Frame Fix] app.asar replaced — prompting restart");
-          // whenReady() resolves immediately if already ready, so no
-          // isReady() branch needed. Linux libnotify ignores
-          // Notification.actions (macOS-only), so whole-notification
-          // click is the only restart affordance.
-          result.app.whenReady().then(() => {
-            try {
-              const n = new result.Notification({
-                title: "Claude Desktop has been updated",
-                body: "Click to restart and apply the update.",
-              });
-              n.on("click", () => {
-                result.app.relaunch();
-                result.app.quit();
-              });
-              n.show();
-            } catch (err) {
-              console.warn(
-                "[Frame Fix] Restart notification failed:",
-                err.message,
-              );
-            }
-          });
-        };
-
-        // Watch the parent dir, not the file: file-level fs.watch
-        // loses the inode across rename-replace. Filename filter
-        // ignores unrelated activity in the resources dir; 5s
-        // debounce covers dpkg's .dpkg-new → rename dance and
-        // similar multi-stage swaps in rpm/Nix.
-        const watcher = fs.watch(path.dirname(asarPath), (_evt, filename) => {
-          if (filename !== "app.asar") return;
-          if (debounceTimer) clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(promptRestart, 5000);
-        });
-        // App's other handles drive process lifetime; the watcher
-        // shouldn't keep the loop alive on its own.
-        watcher.unref();
-        console.log("[Frame Fix] Upgrade watcher armed:", asarPath);
-      };
-      try {
-        armUpgradeWatcher();
-      } catch (err) {
-        console.warn("[Frame Fix] Upgrade watcher failed to arm:", err.message);
-      }
-
       console.log("[Frame Fix] Patches built successfully");
     }
 
@@ -901,15 +685,15 @@ X-GNOME-Autostart-enabled=true
         }
         if (prop === "autoUpdater" && process.platform === "linux") {
           // Force autoUpdater into a no-op on Linux. Upstream's bundled
-          // app code sets a feed URL of api.anthropic.com/api/desktop/linux/...
-          // when app.isPackaged is true (we set ELECTRON_FORCE_IS_PACKAGED=true
+          // app code may set an upstream desktop update feed when
+          // app.isPackaged is true (we set ELECTRON_FORCE_IS_PACKAGED=true
           // unconditionally). Today this is a happy accident: Electron's Linux
           // autoUpdater is unimplemented and logs "AutoUpdater is not supported
           // on Linux", so the calls no-op. If a future Electron implements it,
           // every install would start hitting that feed and would either 404
           // or — worse — receive content the install wasn't prepared for.
-          // .deb/.rpm/AppImage updates flow through the OS package manager
-          // (or AppImageUpdate); the Anthropic feed has no Linux artifacts.
+          // AppImage updates are handled outside the bundled app; upstream
+          // desktop update feeds have no Linux AppImage artifacts.
           // We replace the entire autoUpdater object with a Proxy that
           // no-ops every method and returns chainable stubs for EventEmitter
           // calls so listener registration in the bundled code is harmless.
