@@ -8,12 +8,15 @@ Active build output is AppImage only. Do not add `.deb`, `.rpm`, APT/DNF reposit
 
 The build pipeline:
 
-1. Resolves/downloads the latest `OpenAI.ChatGPT-Desktop_*.Msixbundle` unless `--msix` is provided.
-2. Extracts `ChatGPT_x64.msix` from the MSIX bundle.
-3. Extracts `app/resources/app.asar`.
-4. Applies Linux compatibility patches with `scripts/patch-asar.js`.
-5. Injects runtime Electron hooks from `scripts/runtime/frame-fix-wrapper.js`.
-6. Packages the patched app with Linux Electron into an AppImage via `scripts/build-appimage.sh`.
+1. Creates temporary `build/` workspace.
+2. Resolves/downloads the latest `OpenAI.ChatGPT-Desktop_*.Msixbundle` unless `--msix` is provided.
+3. Installs build-time npm dependencies into `build/node/`.
+4. Extracts `ChatGPT_x64.msix` from the MSIX bundle.
+5. Extracts `app/resources/app.asar`.
+6. Applies Linux compatibility patches with `scripts/patch-asar.js`.
+7. Injects runtime Electron hooks from `scripts/runtime/frame-fix-wrapper.js`.
+8. Packages the patched app with Linux Electron into an AppImage via `scripts/build-appimage.sh`.
+9. Deletes `build/` after success unless `--keep-build` is set.
 
 ## Important Paths
 
@@ -36,6 +39,8 @@ Keep build artifacts for inspection:
 ```bash
 ./build.sh --keep-build
 ```
+
+Without `--keep-build`, `build/` is deleted after a successful build. If a command fails before cleanup, `build/` remains for debugging.
 
 By default, `build.sh` downloads the latest Store package through `store.rg-adguard.net/api/GetFiles` into `build/downloads/`. Use a specific MSIX bundle to skip network resolution:
 

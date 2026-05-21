@@ -42,9 +42,9 @@ sudo apt install p7zip-full nodejs npm wget curl
 2. скачает свежий официальный `OpenAI.ChatGPT-Desktop_*.Msixbundle` из Microsoft Store;
 3. извлечёт из него `ChatGPT_x64.msix`;
 4. извлечёт и пропатчит `app.asar`;
-5. скачает/подготовит необходимые npm-модули, если их нет;
+5. установит build-time npm-зависимости в `build/node/`;
 6. соберёт `ChatGPT-<version>-x86_64.AppImage`;
-7. удалит временную папку `build/`.
+7. удалит временную папку `build/`, если не указан `--keep-build`.
 
 ## Запуск
 
@@ -68,6 +68,8 @@ chmod +x ./ChatGPT-*.AppImage
 ```bash
 ./build.sh --keep-build
 ```
+
+В этом режиме после сборки останутся скачанный MSIXBundle, распакованные файлы, `app.asar.contents`, staging AppDir, `appimagetool` и build-time `node_modules` в `build/node/`.
 
 Собрать из уже скачанного MSIXBundle, без обращения к Microsoft Store / rg-adguard:
 
@@ -166,11 +168,13 @@ Retail
 ./build.sh --keep-build
 ```
 
-После завершения останется папка:
+После успешного завершения останется папка:
 
 ```text
 build/
 ```
+
+Если сборка падает с ошибкой, `build/` тоже остаётся, потому что очистка выполняется только после успешной сборки.
 
 ## Поведение окна на Linux
 
@@ -213,6 +217,7 @@ CHATGPT_QUIT_ON_CLOSE=1 ./ChatGPT-*.AppImage
 
 ```text
 build.sh                         # основной автоматический build pipeline
+build/                           # временная рабочая папка, удаляется после успешной сборки
 scripts/download/msixbundle.js    # скачивание свежего MSIXBundle
 scripts/build-appimage.sh         # упаковка AppDir в AppImage
 scripts/patch-asar.js             # патчи извлечённого app.asar
@@ -238,6 +243,7 @@ docs/notes/                       # технические заметки и и�
 - Проект собирает только **AppImage**.
 - `.deb` / `.rpm` / APT / DNF сейчас не поддерживаются.
 - Прямые Microsoft download links временные, поэтому скрипт получает свежую ссылку при каждой сборке.
+- Версия в имени скачанного `.msixbundle` и версия готового AppImage могут отличаться: Microsoft Store bundle имеет свою версию, а AppImage именуется по версии внутреннего x64 app-пакета из `ChatGPT_x64.msix`.
 - Исследование GNOME/XWayland titlebar theming лежит здесь:
 
 ```text

@@ -89,11 +89,12 @@ require_command npm
 architecture='amd64'
 work_dir="$script_dir/build"
 download_dir="$work_dir/downloads"
+node_dir="$work_dir/node"
 staging_dir="$work_dir/staging"
 extract_dir="$work_dir/extract"
 asar_dir="$work_dir/app.asar.contents"
 rm -rf "$work_dir"
-mkdir -p "$download_dir" "$staging_dir" "$extract_dir"
+mkdir -p "$download_dir" "$node_dir" "$staging_dir" "$extract_dir"
 
 if [[ -z "$msixbundle_path" ]]; then
   download_args=(
@@ -114,16 +115,22 @@ if [[ ! -f "$msixbundle_path" ]]; then
   exit 1
 fi
 
-if [[ ! -d node_modules/electron || ! -d node_modules/@electron/asar ]]; then
-  npm install
-fi
+echo '==> Installing build-time Node dependencies'
+cp package.json package-lock.json "$node_dir/"
+npm ci --prefix "$node_dir" --omit=dev
 
 echo '==> Extracting MSIX bundle'
-7z x -y "$msixbundle_path" -o"$extract_dir/bundle" ChatGPT_x64.msix >/dev/null
+7z x -y "$msixbundle_path" -o"$extract_dir/bundle" ChatGPT_x64.msix AppxManifest.xml >/dev/null
 
 if [[ ! -f "$extract_dir/bundle/ChatGPT_x64.msix" ]]; then
   echo 'ChatGPT_x64.msix not found in bundle' >&2
   exit 1
+fi
+
+bundle_filename=$(basename "$msixbundle_path")
+bundle_version=$(printf '%s\n' "$bundle_filename" | sed -n 's/.*_\([0-9][0-9.]*\)_neutral_.*/\1/p' | head -n 1)
+if [[ -z "$bundle_version" ]]; then
+  bundle_version='unknown'
 fi
 
 echo '==> Extracting x64 MSIX payload'
@@ -134,7 +141,8 @@ version=$(sed -n 's/.*<Identity[^>]* Version="\([^"]*\)".*/\1/p' "$manifest" | h
 if [[ -z "$version" ]]; then
   version='1.0.0'
 fi
-echo "Detected package version: $version"
+echo "Detected bundle version: $bundle_version"
+echo "Detected x64 app version: $version"
 
 if [[ ! -f "$extract_dir/msix/app/resources/app.asar" ]]; then
   echo 'app/resources/app.asar not found in MSIX payload' >&2
@@ -142,17 +150,17 @@ if [[ ! -f "$extract_dir/msix/app/resources/app.asar" ]]; then
 fi
 
 echo '==> Extracting app.asar'
-node_modules/.bin/asar extract "$extract_dir/msix/app/resources/app.asar" "$asar_dir"
+"$node_dir/node_modules/.bin/asar" extract "$extract_dir/msix/app/resources/app.asar" "$asar_dir"
 
 echo '==> Applying Linux runtime injections'
 node scripts/patch-asar.js "$asar_dir"
 
 echo '==> Repacking app.asar'
-node_modules/.bin/asar pack "$asar_dir" "$staging_dir/app.asar"
+"$node_dir/node_modules/.bin/asar" pack "$asar_dir" "$staging_dir/app.asar"
 
 echo '==> Staging Electron Linux runtime'
 mkdir -p "$staging_dir/node_modules"
-cp -a node_modules/electron "$staging_dir/node_modules/"
+cp -a "$node_dir/node_modules/electron" "$staging_dir/node_modules/"
 chmod +x "$staging_dir/node_modules/electron/dist/electron" || true
 
 if [[ -d "$extract_dir/msix/assets" ]]; then
@@ -177,4 +185,6 @@ echo "Created: $output"
 
 if [[ "$keep_build" != 'true' ]]; then
   rm -rf "$work_dir"
+else
+  echo "Kept build directory: $work_dir"
 fi
