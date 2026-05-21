@@ -16,6 +16,7 @@ store_product_id=''
 store_ring="$DEFAULT_STORE_RING"
 store_lang="$DEFAULT_STORE_LANG"
 keep_build='false'
+refresh_download='false'
 
 usage() {
   cat <<'USAGE'
@@ -30,6 +31,7 @@ Options:
   --ring RING       Microsoft Store ring: Retail, RP, WIS, WIF (default: Retail)
   --lang LANG       Store language passed to rg-adguard (default: en)
   --keep-build      Keep build/ directory for inspection
+  --refresh-download Ignore cached MSIXBundle and download from Store again
   -h, --help        Show this help
 USAGE
 }
@@ -62,6 +64,9 @@ while [[ $# -gt 0 ]]; do
     --keep-build)
       keep_build='true'
       ;;
+    --refresh-download)
+      refresh_download='true'
+      ;;
     -h|--help)
       usage
       exit 0
@@ -82,20 +87,42 @@ require_command() {
   fi
 }
 
+require_any_command() {
+  for cmd in "$@"; do
+    if command -v "$cmd" >/dev/null 2>&1; then
+      return 0
+    fi
+  done
+  echo "Missing required command: one of [$*]" >&2
+  exit 1
+}
+
 require_command 7z
 require_command node
 require_command npm
+require_any_command wget curl
 
 architecture='amd64'
 work_dir="$script_dir/build"
 dist_dir="$script_dir/dist"
-download_dir="$work_dir/downloads"
+cache_dir="$script_dir/cache"
+download_dir="$cache_dir/downloads"
 node_dir="$work_dir/node"
 staging_dir="$work_dir/staging"
 extract_dir="$work_dir/extract"
 asar_dir="$work_dir/app.asar.contents"
 rm -rf "$work_dir"
 mkdir -p "$download_dir" "$node_dir" "$staging_dir" "$extract_dir"
+
+if [[ -z "$msixbundle_path" && "$refresh_download" != 'true' ]]; then
+  shopt -s nullglob
+  cached_bundles=("$download_dir"/OpenAI.ChatGPT-Desktop_*.msixbundle "$download_dir"/OpenAI.ChatGPT-Desktop_*.Msixbundle)
+  shopt -u nullglob
+  if [[ ${#cached_bundles[@]} -gt 0 ]]; then
+    msixbundle_path=$(printf '%s\n' "${cached_bundles[@]}" | sort -V | tail -n 1)
+    echo "==> Using cached MSIX bundle: $msixbundle_path"
+  fi
+fi
 
 if [[ -z "$msixbundle_path" ]]; then
   download_args=(

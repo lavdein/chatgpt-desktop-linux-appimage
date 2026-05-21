@@ -9,7 +9,7 @@ Active build output is AppImage only. Do not add `.deb`, `.rpm`, APT/DNF reposit
 The build pipeline:
 
 1. Creates temporary `build/` workspace.
-2. Resolves/downloads the latest `OpenAI.ChatGPT-Desktop_*.Msixbundle` unless `--msix` is provided.
+2. Reuses a cached `cache/downloads/OpenAI.ChatGPT-Desktop_*.Msixbundle` when present, or resolves/downloads it unless `--msix` is provided.
 3. Installs build-time npm dependencies into `build/node/`.
 4. Extracts `ChatGPT_x64.msix` from the MSIX bundle.
 5. Extracts `app/resources/app.asar`.
@@ -44,13 +44,13 @@ Keep build artifacts for inspection:
 
 Without `--keep-build`, `build/` is deleted after a successful build. If a command fails before cleanup, `build/` remains for debugging.
 
-By default, `build.sh` downloads the latest Store package through `store.rg-adguard.net/api/GetFiles` into `build/downloads/`. Use a specific MSIX bundle to skip network resolution:
+By default, `build.sh` reuses `cache/downloads/OpenAI.ChatGPT-Desktop_*.Msixbundle` if present. If the cache is empty, it downloads the Store package through `store.rg-adguard.net/api/GetFiles` into `cache/downloads/`. Use a specific MSIX bundle to skip cache/network resolution:
 
 ```bash
 ./build.sh --msix /path/to/OpenAI.ChatGPT-Desktop_*.Msixbundle
 ```
 
-If the rg-adguard endpoint returns a Cloudflare challenge, the downloader must fail with a clear error rather than silently using stale artifacts.
+Use `./build.sh --refresh-download` to ignore the cached MSIXBundle and download again. If the rg-adguard endpoint returns a Cloudflare challenge, the downloader must fail with a clear error rather than silently using stale artifacts during refresh.
 
 ## Coding Guidelines
 
@@ -81,6 +81,16 @@ Current important behavior:
 - Preserve frameless popup/quick-entry behavior.
 - Prefer XWayland on GNOME Wayland when `DISPLAY` is available so Mutter/DE draws the real system titlebar.
 - Fall back to native Wayland only when X11/XWayland is unavailable.
+- Companion can be triggered externally via `--chatgpt-companion` (used for DE-native global hotkeys when Electron `globalShortcut` is focus-bound on Wayland compositors).
+- AppImage desktop/protocol integration is opt-in at runtime via `CHATGPT_CREATE_SHORTCUT=1` (disabled by default; legacy aliases `CHATGPT_REGISTER_PROTOCOL_HANDLER=1` and `CHATGPT_ENABLE_DESKTOP_INTEGRATION=1` remain supported).
+
+User-facing runtime env vars currently supported:
+
+- `CHATGPT_CREATE_SHORTCUT=1` — one-shot create/update desktop entry + `chatgpt://` handler.
+- `CHATGPT_DISABLE_GPU=1` — disable GPU acceleration fallback.
+- `CHATGPT_FORCE_DEVICE_SCALE_FACTOR=<number>` — force Chromium scale factor.
+- `CHATGPT_MENU_BAR=auto|visible|hidden` — Linux menu bar behavior.
+- `CHATGPT_CLOSE_TO_TRAY=1` — keep app running in tray after window close.
 
 ## Notes / Learnings
 

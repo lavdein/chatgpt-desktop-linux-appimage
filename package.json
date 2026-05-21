@@ -6,10 +6,10 @@
   "scripts": {
     "build": "./build.sh",
     "build:keep": "./build.sh --keep-build",
-    "download:msix": "node scripts/download/msixbundle.js --output-dir build/downloads"
+    "download:msix": "node scripts/download/msixbundle.js --output-dir cache/downloads"
   },
   "dependencies": {
     "@electron/asar": "3.4.1",
-    "electron": "41.5.0"
+    "electron": "41.7.0"
   }
 }

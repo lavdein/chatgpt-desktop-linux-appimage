@@ -54,16 +54,12 @@ console.log(`[Frame Fix] Menu bar mode: ${MENU_BAR_MODE}`);
 // options from the main window so the DE/WM draws the titlebar/buttons.
 console.log("[Frame Fix] Titlebar style: native");
 
-// Keep the app alive when the main window is closed (hide to tray),
-// so in-app schedulers / MCP servers / the tray icon survive a
-// stray click on X. Explicit quit paths (Ctrl+Q via the focused
-// webContents listener above, tray menu Quit, File > Quit, cmd+Q,
-// SIGTERM) still go through app.quit() → before-quit, which arms
-// the flag so the close handler lets the windows actually close.
-// Set CHATGPT_QUIT_ON_CLOSE=1 to restore the Electron-default
-// "closing the last window quits the app" behaviour.
+// Optional close-to-tray mode. Keep it off by default on Linux so closing
+// the window actually terminates the AppImage process instead of leaving an
+// invisible Electron instance mounted under /tmp/.mount_*.
+// Set CHATGPT_CLOSE_TO_TRAY=1 to keep the app alive in tray after close.
 const CLOSE_TO_TRAY =
-  process.platform === "linux" && process.env.CHATGPT_QUIT_ON_CLOSE !== "1";
+  process.platform === "linux" && process.env.CHATGPT_CLOSE_TO_TRAY === "1";
 console.log(`[Frame Fix] Close-to-tray: ${CLOSE_TO_TRAY ? "on" : "off"}`);
 
 // Detect if a window intends to be frameless (popup/Quick Entry/About).
@@ -585,7 +581,7 @@ Type=Application
 Name=ChatGPT
 Exec=${exec}
 Icon=${icon}
-StartupWMClass=ChatGPT
+StartupWMClass=chatgpt-desktop
 Terminal=false
 X-GNOME-Autostart-enabled=true
 `;

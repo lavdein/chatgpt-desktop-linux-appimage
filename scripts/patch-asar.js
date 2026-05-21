@@ -323,8 +323,31 @@ const bootstrapPatches = [
     from: '          alwaysOnTop: !0,\n          frame: !1,\n          maximizable: !1,\n          backgroundMaterial: "mica",',
     to: '          alwaysOnTop: process.platform === "linux" ? !1 : !0,\n          frame: process.platform === "linux" ? !0 : !1,\n          maximizable: !1,\n          backgroundMaterial: "mica",',
   },
-];
 
+  {
+    name: "linux global shortcut remap at registration",
+    from: 'const da = [\n  "Option+Space"\n  // On Windows, brings up the "Move" menu\n], ii = /* @__PURE__ */ new Map();',
+    to: 'function GptLinuxShortcut(e) {\n  if (process.platform !== "linux" || typeof e !== "string") return e;\n  const t = e.replace(/Control/g, "Ctrl").replace(/Option/g, "Alt");\n  const n = t.replace(/\\s+/g, "").toLowerCase();\n  return n === "alt+space" || n === "ctrl+alt+space" ? "Ctrl+Alt+Space" : t;\n}\nconst da = [\n  process.platform === "linux" ? "Ctrl+Alt+Space" : "Option+Space"\n  // On Windows, brings up the "Move" menu\n], ii = /* @__PURE__ */ new Map();',
+  },
+
+  {
+    name: "linux global shortcut remap on unregister",
+    from: 'function Qc(e, t) {\n  if (e === "") {',
+    to: 'function Qc(e, t) {\n  e = GptLinuxShortcut(e);\n  if (e === "") {',
+  },
+
+  {
+    name: "linux global shortcut remap on register",
+    from: 'function fa(e, t, n) {\n  if (e === "") {',
+    to: 'function fa(e, t, n) {\n  e = GptLinuxShortcut(e);\n  console.log("[Linux Shortcut] registering " + t + ": " + e);\n  if (e === "") {',
+  },
+
+  {
+    name: "linux global shortcut registration result log",
+    from: "  qt.register(e, () => n(e)) ? B.info(`Sidetron Shortcuts: ${t} registered for ${e}`) : B.warn(`Sidetron Shortcuts: ${t} failed to register for ${e}`);",
+    to: '  const gptLinuxRegistered = qt.register(e, () => n(e));\n  console.log("[Linux Shortcut] register result " + t + ": " + e + " => " + gptLinuxRegistered);\n  gptLinuxRegistered ? B.info(`Sidetron Shortcuts: ${t} registered for ${e}`) : B.warn(`Sidetron Shortcuts: ${t} failed to register for ${e}`);',
+  },
+];
 const settingsStorePatches = [
   {
     name: "linux default companion shortcut uses Ctrl+Alt+Space",
