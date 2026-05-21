@@ -3,24 +3,34 @@ set -euo pipefail
 
 PACKAGE_NAME='chatgpt-desktop'
 DESCRIPTION='ChatGPT Desktop for Linux'
-DEFAULT_MSIX='OpenAI.ChatGPT-Desktop_2026.514.421.0_neutral_~_2p2nqsd0c76g0.Msixbundle'
+DEFAULT_STORE_URL='https://apps.microsoft.com/detail/9nt1r1c2hh7j'
+DEFAULT_STORE_RING='Retail'
+DEFAULT_STORE_LANG='en'
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$script_dir"
 
-msixbundle_path="$DEFAULT_MSIX"
+msixbundle_path=''
+store_url="$DEFAULT_STORE_URL"
+store_product_id=''
+store_ring="$DEFAULT_STORE_RING"
+store_lang="$DEFAULT_STORE_LANG"
 keep_build='false'
 
 usage() {
   cat <<'USAGE'
-Usage: ./build.sh [--msix PATH] [--keep-build]
+Usage: ./build.sh [options]
 
-Repackage the official ChatGPT Desktop MSIX bundle as a Linux AppImage.
+Download the official ChatGPT Desktop MSIX bundle and repackage it as a Linux AppImage.
 
 Options:
-  --msix PATH   Path to OpenAI.ChatGPT-Desktop *.Msixbundle
-  --keep-build  Keep build/ directory for inspection
-  -h, --help    Show this help
+  --msix PATH       Use an already downloaded OpenAI.ChatGPT-Desktop *.Msixbundle
+  --store-url URL   Microsoft Store URL to resolve when --msix is not provided
+  --product-id ID   Microsoft Store ProductId to resolve when --msix is not provided
+  --ring RING       Microsoft Store ring: Retail, RP, WIS, WIF (default: Retail)
+  --lang LANG       Store language passed to rg-adguard (default: en)
+  --keep-build      Keep build/ directory for inspection
+  -h, --help        Show this help
 USAGE
 }
 
@@ -28,6 +38,22 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --msix)
       msixbundle_path="$2"
+      shift
+      ;;
+    --store-url)
+      store_url="$2"
+      shift
+      ;;
+    --product-id)
+      store_product_id="$2"
+      shift
+      ;;
+    --ring)
+      store_ring="$2"
+      shift
+      ;;
+    --lang)
+      store_lang="$2"
       shift
       ;;
     --appimage)
@@ -59,6 +85,30 @@ require_command() {
 require_command 7z
 require_command node
 require_command npm
+
+architecture='amd64'
+work_dir="$script_dir/build"
+download_dir="$work_dir/downloads"
+staging_dir="$work_dir/staging"
+extract_dir="$work_dir/extract"
+asar_dir="$work_dir/app.asar.contents"
+rm -rf "$work_dir"
+mkdir -p "$download_dir" "$staging_dir" "$extract_dir"
+
+if [[ -z "$msixbundle_path" ]]; then
+  download_args=(
+    --output-dir "$download_dir"
+    --ring "$store_ring"
+    --lang "$store_lang"
+  )
+  if [[ -n "$store_product_id" ]]; then
+    download_args+=(--product-id "$store_product_id")
+  else
+    download_args+=(--store-url "$store_url")
+  fi
+  msixbundle_path=$(node scripts/download/msixbundle.js "${download_args[@]}")
+fi
+
 if [[ ! -f "$msixbundle_path" ]]; then
   echo "MSIX bundle not found: $msixbundle_path" >&2
   exit 1
@@ -67,14 +117,6 @@ fi
 if [[ ! -d node_modules/electron || ! -d node_modules/@electron/asar ]]; then
   npm install
 fi
-
-architecture='amd64'
-work_dir="$script_dir/build"
-staging_dir="$work_dir/staging"
-extract_dir="$work_dir/extract"
-asar_dir="$work_dir/app.asar.contents"
-rm -rf "$work_dir"
-mkdir -p "$staging_dir" "$extract_dir"
 
 echo '==> Extracting MSIX bundle'
 7z x -y "$msixbundle_path" -o"$extract_dir/bundle" ChatGPT_x64.msix >/dev/null

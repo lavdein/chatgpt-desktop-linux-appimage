@@ -8,15 +8,17 @@ Active build output is AppImage only. Do not add `.deb`, `.rpm`, APT/DNF reposit
 
 The build pipeline:
 
-1. Extracts `ChatGPT_x64.msix` from the MSIX bundle.
-2. Extracts `app/resources/app.asar`.
-3. Applies Linux compatibility patches with `scripts/patch-asar.js`.
-4. Injects runtime Electron hooks from `scripts/runtime/frame-fix-wrapper.js`.
-5. Packages the patched app with Linux Electron into an AppImage via `scripts/build-appimage.sh`.
+1. Resolves/downloads the latest `OpenAI.ChatGPT-Desktop_*.Msixbundle` unless `--msix` is provided.
+2. Extracts `ChatGPT_x64.msix` from the MSIX bundle.
+3. Extracts `app/resources/app.asar`.
+4. Applies Linux compatibility patches with `scripts/patch-asar.js`.
+5. Injects runtime Electron hooks from `scripts/runtime/frame-fix-wrapper.js`.
+6. Packages the patched app with Linux Electron into an AppImage via `scripts/build-appimage.sh`.
 
 ## Important Paths
 
 - `build.sh` — top-level AppImage build pipeline.
+- `scripts/download/msixbundle.js` — Microsoft Store/rg-adguard MSIXBundle resolver/downloader.
 - `scripts/build-appimage.sh` — AppDir/AppImage packaging and launcher generation.
 - `scripts/patch-asar.js` — patcher for extracted `app.asar` JavaScript.
 - `scripts/runtime/frame-fix-wrapper.js` — Electron runtime wrapper copied into `app.asar`.
@@ -35,11 +37,13 @@ Keep build artifacts for inspection:
 ./build.sh --keep-build
 ```
 
-Use a specific MSIX bundle:
+By default, `build.sh` downloads the latest Store package through `store.rg-adguard.net/api/GetFiles` into `build/downloads/`. Use a specific MSIX bundle to skip network resolution:
 
 ```bash
 ./build.sh --msix /path/to/OpenAI.ChatGPT-Desktop_*.Msixbundle
 ```
+
+If the rg-adguard endpoint returns a Cloudflare challenge, the downloader must fail with a clear error rather than silently using stale artifacts.
 
 ## Coding Guidelines
 
@@ -84,6 +88,7 @@ Before handing off code changes, run the most relevant checks:
 ```bash
 bash -n build.sh
 bash -n scripts/build-appimage.sh
+node --check scripts/download/msixbundle.js
 node --check scripts/patch-asar.js
 node --check scripts/runtime/frame-fix-wrapper.js
 npm run build -- --help

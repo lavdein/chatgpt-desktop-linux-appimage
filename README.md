@@ -2,12 +2,12 @@
 
 Экспериментальный репак официального Windows `OpenAI.ChatGPT-Desktop` MSIX в Linux AppImage.
 
-Проект не является web-wrapper. Сборка берёт официальный `.Msixbundle`, извлекает `ChatGPT_x64.msix`, патчит `app/resources/app.asar` минимальными Linux runtime-инъекциями и упаковывает результат вместе с Linux Electron runtime в AppImage.
+Сборка сама получает официальный `.Msixbundle` через Microsoft Store link resolver, извлекает `ChatGPT_x64.msix`, патчит `app/resources/app.asar` минимальными Linux runtime-инъекциями и упаковывает результат вместе с Linux Electron runtime в AppImage.
 
 ## Статус
 
 - Единственный поддерживаемый формат: **AppImage**.
-- Источник по умолчанию: `OpenAI.ChatGPT-Desktop_2026.514.421.0_neutral_~_2p2nqsd0c76g0.Msixbundle`.
+- Источник по умолчанию: актуальный Microsoft Store пакет `https://apps.microsoft.com/detail/9nt1r1c2hh7j`, resolved через `store.rg-adguard.net/api/GetFiles`.
 - Desktop entry / protocol handler создаются внутри AppImage при запуске.
 - Titlebar: системный, через `ELECTRON_USE_SYSTEM_TITLE_BAR=1` и XWayland fallback на GNOME Wayland, когда доступен `DISPLAY`.
 
@@ -17,6 +17,7 @@
 
 ```text
 build.sh                         # основной AppImage build pipeline
+scripts/download/msixbundle.js    # получение свежего MSIXBundle из Microsoft Store
 scripts/build-appimage.sh         # упаковка AppDir -> AppImage
 scripts/patch-asar.js             # патчи извлечённого app.asar
 scripts/runtime/frame-fix-wrapper.js
@@ -45,17 +46,35 @@ Node dependencies подтягиваются автоматически чере
 ./build.sh
 ```
 
+По умолчанию `build.sh`:
+
+1. создаёт временную `build/`;
+2. скачивает свежий `OpenAI.ChatGPT-Desktop_*.Msixbundle` в `build/downloads/`;
+3. извлекает и патчит `app.asar`;
+4. собирает AppImage рядом с `build.sh`;
+5. удаляет `build/`, если не указан `--keep-build`.
+
 Сохранить `build/` для инспекции:
 
 ```bash
 ./build.sh --keep-build
 ```
 
-Указать MSIX вручную:
+Указать MSIX вручную, чтобы не обращаться к сети за Store link resolver:
 
 ```bash
 ./build.sh --msix /path/to/OpenAI.ChatGPT-Desktop_*.Msixbundle
 ```
+
+Настроить Store resolver:
+
+```bash
+./build.sh --product-id 9NT1R1C2HH7J --ring Retail --lang en
+# или
+./build.sh --store-url https://apps.microsoft.com/detail/9nt1r1c2hh7j
+```
+
+Важно: `store.rg-adguard.net` иногда отдаёт Cloudflare challenge вместо HTML со ссылками. Скрипт это детектит и падает с понятной ошибкой; интерактивные антибот-челленджи в CLI/CI не решаются.
 
 Готовый файл появится рядом с `build.sh`:
 
