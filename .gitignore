@@ -1,0 +1,10 @@
+build/
+node_modules/
+*.AppImage
+*.Msixbundle
+*.msix
+*.exe
+*.nupkg
+.backup/
+.brain/
+.claude/
