@@ -148,10 +148,17 @@ cp package.json package-lock.json "$node_dir/"
 npm ci --prefix "$node_dir" --omit=dev
 
 echo '==> Extracting MSIX bundle'
-7z x -y "$msixbundle_path" -o"$extract_dir/bundle" ChatGPT_x64.msix AppxManifest.xml >/dev/null
+x64_msix_entry=$(7z l -slt "$msixbundle_path" | sed -n 's/^Path = //p' | grep -i '_x64\.msix$' | head -n 1)
+if [[ -z "$x64_msix_entry" ]]; then
+  echo 'No *_x64.msix payload found in bundle' >&2
+  exit 1
+fi
 
-if [[ ! -f "$extract_dir/bundle/ChatGPT_x64.msix" ]]; then
-  echo 'ChatGPT_x64.msix not found in bundle' >&2
+7z x -y "$msixbundle_path" -o"$extract_dir/bundle" "$x64_msix_entry" AppxManifest.xml >/dev/null
+
+x64_msix_path="$extract_dir/bundle/$x64_msix_entry"
+if [[ ! -f "$x64_msix_path" ]]; then
+  echo "$x64_msix_entry not found in bundle" >&2
   exit 1
 fi
 
@@ -162,7 +169,7 @@ if [[ -z "$bundle_version" ]]; then
 fi
 
 echo '==> Extracting x64 MSIX payload'
-7z x -y "$extract_dir/bundle/ChatGPT_x64.msix" -o"$extract_dir/msix" >/dev/null
+7z x -y "$x64_msix_path" -o"$extract_dir/msix" >/dev/null
 
 manifest="$extract_dir/msix/AppxManifest.xml"
 version=$(sed -n 's/.*<Identity[^>]* Version="\([^"]*\)".*/\1/p' "$manifest" | head -n 1)

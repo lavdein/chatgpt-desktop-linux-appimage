@@ -1,50 +1,52 @@
-# ChatGPT Desktop для Linux
+> [!WARNING]
+> Этот репозиторий и весь код в нём **полностью написаны ИИ-агентом** (Claude Code) без ручной правки логики.
+> Автор не является разработчиком OpenAI, не несёт ответственности за работу, безопасность, потерю данных
+> или любые другие последствия использования этого софта. Используете на свой страх и риск.
 
-Неофициальная сборка ChatGPT Desktop в формате **AppImage**.
+<p align="center">
+  <img src="docs/assets/chatgpt-icon.png" width="128" height="128" alt="ChatGPT">
+</p>
+
+<h1 align="center">ChatGPT Desktop для Linux</h1>
+
+<p align="center">
+  <img alt="Unofficial" src="https://img.shields.io/badge/unofficial-yes-critical">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Linux-blue">
+  <img alt="Format" src="https://img.shields.io/badge/format-AppImage-orange">
+  <img alt="Made with AI" src="https://img.shields.io/badge/made%20with-AI-8A2BE2">
+</p>
+
+Неофициальный порт официального Windows-приложения **ChatGPT Desktop** в Linux **AppImage**.
+
+## Чем это отличается от обычных "обёрток"
+
+| | Этот AppImage | Типичная неофициальная обёртка |
+|---|---|---|
+| Источник | Настоящий `.msixbundle` OpenAI из Microsoft Store | WebView вокруг сайта chatgpt.com |
+| Что внутри | Оригинальный `app.asar` приложения, точечно пропатченный под Linux | Код написан с нуля поверх браузерного движка |
+| Функциональность | Как в Windows-версии: deep link `chatgpt://`, companion-окно, авторизация | Ограничена тем, что доступно на сайте |
 
 ## Быстрый старт
 
-### 1) Установите зависимости
-
-Нужны команды:
-
-- `7z`
-- `node`
-- `npm`
-- `wget` **или** `curl`
-
-Примеры:
-
-Fedora:
+Зависимости: `7z`, `node`, `npm`, `wget` или `curl`.
 
 ```bash
+# Fedora
 sudo dnf install p7zip p7zip-plugins nodejs npm wget curl
-```
 
-Debian / Ubuntu:
-
-```bash
+# Debian / Ubuntu
 sudo apt install p7zip-full nodejs npm wget curl
 ```
 
-### 2) Соберите AppImage
+Сборка и запуск:
 
 ```bash
 ./build.sh
-```
-
-Готовый файл появится в папке `dist/`.
-
-### 3) Запустите
-
-```bash
 chmod +x ./dist/ChatGPT-*.AppImage
 ./dist/ChatGPT-*.AppImage
 ```
 
----
-
-## Основные команды
+## Команды
 
 | Задача | Команда |
 |---|---|
@@ -53,39 +55,25 @@ chmod +x ./dist/ChatGPT-*.AppImage
 | Игнорировать кэш и скачать заново | `./build.sh --refresh-download` |
 | Сборка из локального `.Msixbundle` | `./build.sh --msix /path/to/OpenAI.ChatGPT-Desktop_*.Msixbundle` |
 
----
+## Опционально
 
-## Ярлык в меню (опционально)
-
-По умолчанию AppImage не создаёт ярлык автоматически.
-
-Если нужно **разово создать/обновить ярлык** и привязку `chatgpt://`:
+Создать ярлык в меню и привязку `chatgpt://` (по умолчанию выключено):
 
 ```bash
-APPIMAGE_PATH="/path/to/ChatGPT.AppImage"
-CHATGPT_CREATE_SHORTCUT=1 "$APPIMAGE_PATH"
+CHATGPT_CREATE_SHORTCUT=1 ./dist/ChatGPT-*.AppImage
 ```
 
----
-
-## Хоткей Companion (опционально)
-
-Команда для открытия companion-окна:
+Открыть companion-окно (можно повесить на хоткей в настройках DE):
 
 ```bash
-APPIMAGE_PATH="/path/to/ChatGPT.AppImage"
-"$APPIMAGE_PATH" --chatgpt-companion
+./dist/ChatGPT-*.AppImage --chatgpt-companion
 ```
-
-Её можно назначить как custom shortcut в настройках вашей DE.
-
----
 
 ## Если что-то не работает
 
-- Если не открывается `chatgpt://` из браузера — выполните разовую регистрацию ярлыка (раздел выше).
-- Если `./build.sh` пишет `Missing required command` — установите недостающую утилиту.
-- Если `store.rg-adguard.net` вернул Cloudflare challenge — повторите позже или соберите через `--msix`.
+- `chatgpt://` не открывается из браузера — выполните разовую регистрацию ярлыка (см. выше).
+- `./build.sh` пишет `Missing required command` — установите недостающую утилиту.
+- `store.rg-adguard.net` вернул Cloudflare challenge — повторите позже или соберите через `--msix`.
 
 ---
 

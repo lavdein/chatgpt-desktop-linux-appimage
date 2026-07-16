@@ -98,6 +98,12 @@ function extractMainChunkNames(code) {
   // import * as HHH from "os"  (not "node:os" — different binding)
   m.os = (code.match(/import \* as (\w+) from "os"/) || [])[1];
 
+  // import HHH, { join as ..., ... } from "node:path"  (default import, not the "import * as" binding)
+  m.pathJoin = (
+    code.match(/import (\w+), \{[^}]*\bjoin as \w+[^}]*\} from "node:path";/) ||
+    []
+  )[1];
+
   for (const [k, v] of Object.entries(m)) {
     if (!v) {
       console.error(`Could not extract variable name: ${k}`);
@@ -274,16 +280,17 @@ const mainPatches = [
 
   {
     name: "linux userData path — use standard Electron path",
-    // Method name is stable; content references Tg (path.join) and Ze (app)
-    // which we substitute from extracted names.
-    from: `getUserDataFolder() {\n    return Ze.isPackaged ? Tg.join(Ht.getLocalCacheFolderPath(), "Roaming", Ze.getName()) : Ze.getPath("userData");\n  }`.replace(
-      /Ze/g,
-      N.app,
-    ),
-    to: `getUserDataFolder() {\n    if (process.platform === "linux") return Ze.getPath("userData");\n    return Ze.isPackaged ? Tg.join(Ht.getLocalCacheFolderPath(), "Roaming", Ze.getName()) : Ze.getPath("userData");\n  }`.replace(
-      /Ze/g,
-      N.app,
-    ),
+    // Method name is stable; content references the extracted path.join
+    // default import, Ht (native addon, stable), and Ze (app) which we
+    // substitute from extracted names. Upstream now aliases the app's
+    // display name via .replace("ChatGPT Classic", "ChatGPT") when building
+    // the Roaming folder name; kept as a literal since it isn't minified.
+    from: `getUserDataFolder() {\n    return Ze.isPackaged ? Tg.join(Ht.getLocalCacheFolderPath(), "Roaming", Ze.getName().replace("ChatGPT Classic", "ChatGPT")) : Ze.getPath("userData");\n  }`
+      .replace(/Ze/g, N.app)
+      .replace(/\bTg\b/g, N.pathJoin),
+    to: `getUserDataFolder() {\n    if (process.platform === "linux") return Ze.getPath("userData");\n    return Ze.isPackaged ? Tg.join(Ht.getLocalCacheFolderPath(), "Roaming", Ze.getName().replace("ChatGPT Classic", "ChatGPT")) : Ze.getPath("userData");\n  }`
+      .replace(/Ze/g, N.app)
+      .replace(/\bTg\b/g, N.pathJoin),
   },
 ];
 
