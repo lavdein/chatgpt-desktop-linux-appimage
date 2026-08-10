@@ -76,11 +76,11 @@ The upstream app is minified and changes between releases. In `scripts/patch-asa
 
 Current important behavior:
 
-- Force system titlebar for main windows.
-- Remove upstream frameless/WCO titlebar options from the main window.
-- Preserve frameless popup/quick-entry behavior.
-- Prefer XWayland on GNOME Wayland when `DISPLAY` is available so Mutter/DE draws the real system titlebar.
-- Fall back to native Wayland only when X11/XWayland is unavailable.
+- Use Electron 43's native rounded Linux CSD surface for the frameless main window.
+- Preserve upstream custom titlebar/drag regions and frameless popup/quick-entry behavior.
+- Draw a thin in-app border overlay matching Electron's native 8px surface radius without changing layout or resize hit areas.
+- Add GNOME-style minimize, maximize/restore, and close controls to the main titlebar.
+- Prefer native Wayland in Wayland sessions and native X11 in X11 sessions.
 - Companion can be triggered externally via `--chatgpt-companion` (used for DE-native global hotkeys when Electron `globalShortcut` is focus-bound on Wayland compositors).
 - AppImage desktop/protocol integration is opt-in at runtime via `CHATGPT_CREATE_SHORTCUT=1` (disabled by default; legacy aliases `CHATGPT_REGISTER_PROTOCOL_HANDLER=1` and `CHATGPT_ENABLE_DESKTOP_INTEGRATION=1` remain supported).
 
