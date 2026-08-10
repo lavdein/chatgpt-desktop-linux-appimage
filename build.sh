@@ -147,6 +147,14 @@ echo '==> Installing build-time Node dependencies'
 cp package.json package-lock.json "$node_dir/"
 npm ci --prefix "$node_dir" --omit=dev
 
+# Electron 43 replaced the package postinstall hook with an explicit installer
+# binary. Download and unpack the platform runtime before staging the AppImage.
+"$node_dir/node_modules/.bin/install-electron"
+if [[ ! -x "$node_dir/node_modules/electron/dist/electron" ]]; then
+  echo 'Electron runtime installer did not produce dist/electron' >&2
+  exit 1
+fi
+
 echo '==> Extracting MSIX bundle'
 x64_msix_entry=$(7z l -slt "$msixbundle_path" | sed -n 's/^Path = //p' | grep -i '_x64\.msix$' | head -n 1)
 if [[ -z "$x64_msix_entry" ]]; then

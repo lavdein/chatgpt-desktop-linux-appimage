@@ -76,32 +76,14 @@ export ELECTRON_IS_DEV=0
 export ELECTRON_FORCE_IS_PACKAGED=true
 export NODE_ENV=production
 
-# Always use the system titlebar. Do not expose frameless/WCO modes.
-export ELECTRON_USE_SYSTEM_TITLE_BAR=1
-
 electron_flags=(
   --high-dpi-support=1
-  --disable-features=CustomTitlebar
   --class=chatgpt-desktop
 )
 
-# Match claude-desktop-debian's stable default:
-# on Wayland with XWayland available, prefer X11 so Mutter/DE draws the real
-# server-side titlebar. Fall back to native Wayland only when X11/XWayland is
-# unavailable (for example Niri or DISPLAY unset).
-if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
-  desktop="${XDG_CURRENT_DESKTOP:-}"
-  desktop="${desktop,,}"
-  if [[ -n "${DISPLAY:-}" && -z "${NIRI_SOCKET:-}" && "$desktop" != *niri* ]]; then
-    electron_flags+=(--ozone-platform=x11)
-  else
-    electron_flags+=(--enable-features=UseOzonePlatform,WaylandWindowDecorations,GlobalShortcutsPortal)
-    electron_flags+=(--ozone-platform=wayland)
-    electron_flags+=(--enable-wayland-ime)
-    electron_flags+=(--wayland-text-input-version=3)
-    export GDK_BACKEND=wayland
-  fi
-fi
+# Electron 43 selects native Wayland or X11 through its standard Ozone backend
+# detection. Do not override it here: the compositor must see the real native
+# surface for rounded CSD geometry, resize edges, and shadows to stay coherent.
 
 # Optional fallback for users hitting GPU-process/rendering issues.
 if [[ "${CHATGPT_DISABLE_GPU:-}" == "1" ]]; then

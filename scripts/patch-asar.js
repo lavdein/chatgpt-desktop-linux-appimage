@@ -23,6 +23,11 @@ const path = require("node:path");
 
 const WRAPPER_SOURCE_FILE = path.join("runtime", "frame-fix-wrapper.js");
 const WRAPPER_FILE = "frame-fix-wrapper.cjs";
+const LINUX_WINDOW_STYLE_SOURCE_FILE = path.join(
+  "runtime",
+  "linux-window-style.js",
+);
+const LINUX_WINDOW_STYLE_FILE = "linux-window-style.cjs";
 const ENTRY_FILE = "frame-fix-entry.js";
 
 const asarDir = process.argv[2];
@@ -39,15 +44,28 @@ pkg.main = ENTRY_FILE;
 pkg.desktopName = "chatgpt-desktop.desktop";
 
 const wrapperSourcePath = path.join(__dirname, WRAPPER_SOURCE_FILE);
-if (!fs.existsSync(wrapperSourcePath)) {
-  console.error(`Missing wrapper source: ${wrapperSourcePath}`);
+const linuxWindowStyleSourcePath = path.join(
+  __dirname,
+  LINUX_WINDOW_STYLE_SOURCE_FILE,
+);
+if (
+  !fs.existsSync(wrapperSourcePath) ||
+  !fs.existsSync(linuxWindowStyleSourcePath)
+) {
+  console.error(
+    `Missing runtime source: ${wrapperSourcePath} or ${linuxWindowStyleSourcePath}`,
+  );
   process.exit(1);
 }
 
 fs.copyFileSync(wrapperSourcePath, path.join(asarDir, WRAPPER_FILE));
+fs.copyFileSync(
+  linuxWindowStyleSourcePath,
+  path.join(asarDir, LINUX_WINDOW_STYLE_FILE),
+);
 fs.writeFileSync(
   path.join(asarDir, ENTRY_FILE),
-  `// ESM entry: load CJS wrapper first, then import original main\nimport { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\nrequire('./${WRAPPER_FILE}');\nawait import('./${pkg.originalMain}');\n`,
+  `// ESM entry: install Linux hooks before importing the original main\nimport { createRequire } from 'node:module';\nimport * as electron from 'electron';\nconst require = createRequire(import.meta.url);\nrequire('./${WRAPPER_FILE}');\nrequire('./${LINUX_WINDOW_STYLE_FILE}').applyLinuxWindowStyle(electron);\nawait import('./${pkg.originalMain}');\n`,
 );
 
 fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
@@ -299,6 +317,21 @@ const mainPatches = [
 // ============================================================
 
 const bootstrapPatches = [
+  // ── Electron 43 Linux window chrome ─────────────────────────────────────
+  {
+    name: "linux main window uses Electron 43 frameless rounded surface",
+    fromRe:
+      /(      show: !1,\n      title: \w+\.getName\(\),\n)(      width: \w+,\n      height: \w+,\n      minWidth: 360,\n      minHeight: 340,)/,
+    to: '$1      ...process.platform === "linux" ? { frame: !1, roundedCorners: !0, transparent: !1 } : {},\n$2',
+  },
+
+  {
+    name: "linux main window always requests custom titlebar view",
+    fromRe:
+      /(\w+\(this, "setupMainWindow", \((\w+)\) => \{\n\s+)this\.statsigClient\.checkGate\("chatgpt-sidetron-companion-arch"\) &&/,
+    to: '$1(this.statsigClient.checkGate("chatgpt-sidetron-companion-arch") || process.platform === "linux") &&',
+  },
+
   // ── Protocol / deep links ───────────────────────────────────────────────
   // Keep this Linux-only fix; window behavior is handled by frame-fix-wrapper.
   {

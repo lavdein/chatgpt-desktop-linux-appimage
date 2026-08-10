@@ -1,6 +1,10 @@
 // Inject frame fix before main app loads
 const Module = require("module");
 const path = require("path");
+const {
+  detectLinuxDesktop,
+  installLinuxWindowStyle,
+} = require("./linux-window-style.cjs");
 const originalRequire = Module.prototype.require;
 
 console.log("[Frame Fix] Wrapper loaded");
@@ -49,10 +53,10 @@ if (resolvedMode !== rawMenuBarMode) {
 }
 console.log(`[Frame Fix] Menu bar mode: ${MENU_BAR_MODE}`);
 
-// Always use the system-decorated window on Linux. The launcher also sets
-// ELECTRON_USE_SYSTEM_TITLE_BAR=1; this wrapper removes upstream frameless/WCO
-// options from the main window so the DE/WM draws the titlebar/buttons.
-console.log("[Frame Fix] Titlebar style: native");
+const LINUX_DESKTOP = detectLinuxDesktop();
+console.log(
+  `[Frame Fix] Titlebar style: frameless (de=${LINUX_DESKTOP.desktop}, backend=${LINUX_DESKTOP.backend})`,
+);
 
 // Optional close-to-tray mode. Keep it off by default on Linux so closing
 // the window actually terminates the AppImage process instead of leaving an
@@ -62,7 +66,21 @@ const CLOSE_TO_TRAY =
   process.platform === "linux" && process.env.CHATGPT_CLOSE_TO_TRAY === "1";
 console.log(`[Frame Fix] Close-to-tray: ${CLOSE_TO_TRAY ? "on" : "off"}`);
 
-// Detect if a window intends to be frameless (popup/Quick Entry/About).
+// Identify the main window independently of minified upstream symbols. The main
+// BrowserWindow is the only top-level window configured with both an app title
+// and a minimum size. Other windows retain their existing framed/frameless mode.
+function isMainWindow(options) {
+  return Boolean(
+    options &&
+      !("parent" in options) &&
+      typeof options.title === "string" &&
+      options.title.length > 0 &&
+      Number.isFinite(options.minWidth) &&
+      Number.isFinite(options.minHeight),
+  );
+}
+
+// Detect if a non-main window intends to be frameless (Quick Entry/About).
 // Window kinds — see build-reference/app-extracted/.vite/build/index.js:
 //   Quick Entry:    titleBarStyle:"hidden",      frame:false  (caught early)
 //   About:          titleBarStyle:"hiddenInset", no minWidth, no parent
@@ -81,30 +99,6 @@ function isPopupWindow(options) {
     return true;
   return false;
 }
-
-// CSS injection for Linux scrollbar styling
-// Respects both light and dark themes via prefers-color-scheme
-const LINUX_CSS = `
-  /* Scrollbar styling - thin, unobtrusive, adapts to theme */
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb {
-    background: rgba(128, 128, 128, 0.3);
-    border-radius: 4px;
-    transition: background 0.15s ease;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: rgba(128, 128, 128, 0.55);
-  }
-  @media (prefers-color-scheme: dark) {
-    ::-webkit-scrollbar-thumb {
-      background: rgba(200, 200, 200, 0.2);
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: rgba(200, 200, 200, 0.4);
-    }
-  }
-`;
 
 // autoUpdater no-op: every property access returns a chainable function
 // so `.on(...).once(...).setFeedURL(...).checkForUpdates()` is harmless.
@@ -165,18 +159,36 @@ Module.prototype.require = function (id) {
       const OriginalBrowserWindow = result.BrowserWindow;
       const OriginalMenu = result.Menu;
 
-      PatchedBrowserWindow = class BrowserWindowWithFrame extends (
+      PatchedBrowserWindow = class BrowserWindowWithLinuxChrome extends (
         OriginalBrowserWindow
       ) {
         constructor(options) {
           console.log("[Frame Fix] BrowserWindow constructor called");
           let popup = false;
+          let mainWindow = false;
           if (process.platform === "linux") {
             options = options || {};
             const originalFrame = options.frame;
-            popup = isPopupWindow(options);
+            mainWindow = isMainWindow(options);
+            popup = !mainWindow && isPopupWindow(options);
 
-            if (popup) {
+            if (mainWindow) {
+              // Electron 43 clips the real Linux CSD surface and primary web
+              // contents to 8px rounded corners. Keep the window opaque so no
+              // transparent-window mask or square backing surface is involved.
+              options.frame = false;
+              options.roundedCorners = true;
+              options.transparent = false;
+              options.backgroundColor ||= result.nativeTheme.shouldUseDarkColors
+                ? "#212121"
+                : "#ffffff";
+              options.autoHideMenuBar = MENU_BAR_MODE === "auto";
+              delete options.titleBarStyle;
+              delete options.titleBarOverlay;
+              console.log(
+                `[Frame Fix] Main window frame changed from ${originalFrame} to frameless`,
+              );
+            } else if (popup) {
               // Popup/Quick Entry windows: keep frameless for proper UX
               options.frame = false;
               // Remove macOS-specific titlebar options that don't apply on Linux
@@ -184,7 +196,8 @@ Module.prototype.require = function (id) {
               delete options.titleBarOverlay;
               console.log("[Frame Fix] Popup detected, keeping frameless");
             } else {
-              // Main window: always force the real system frame/titlebar.
+              // Keep regular secondary windows system-decorated, matching the
+              // existing Linux behavior for payment/companion/modal windows.
               options.frame = true;
               // Menu bar behavior depends on CHATGPT_MENU_BAR mode:
               // 'auto' (default): hidden, Alt toggles
@@ -193,7 +206,7 @@ Module.prototype.require = function (id) {
               delete options.titleBarStyle;
               delete options.titleBarOverlay;
               console.log(
-                `[Frame Fix] Modified frame from ${originalFrame} to true`,
+                `[Frame Fix] Secondary window frame changed from ${originalFrame} to true`,
               );
             }
           }
@@ -248,11 +261,6 @@ Module.prototype.require = function (id) {
               this.setMenuBarVisibility(false);
             }
 
-            // Inject CSS for Linux scrollbar styling
-            this.webContents.on("did-finish-load", () => {
-              this.webContents.insertCSS(LINUX_CSS).catch(() => {});
-            });
-
             // Quit on Ctrl+Q, but only when ChatGPT has keyboard focus.
             // Replaces a prior globalShortcut registration that grabbed
             // the key system-wide and, on non-QWERTY layouts (e.g.
@@ -274,6 +282,10 @@ Module.prototype.require = function (id) {
               this.on("show", () => {
                 this.setMenuBarVisibility(false);
               });
+            }
+
+            if (mainWindow) {
+              installLinuxWindowStyle(this, LINUX_DESKTOP);
             }
 
             if (!popup) {
